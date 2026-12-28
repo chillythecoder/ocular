@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: ocular
+    runtime: docker
+    dockerfilePath: ./docker/Dockerfile
+    plan: starter
+    healthCheckPath: /health
+    disk: { name: ocular-data, mountPath: /data, sizeGB: 1 }
+    envVars:
+      - { key: OCULAR_SECRET, generateValue: true }
+      - { key: OCULAR_ADMIN_PASSWORD, sync: false }

@@ -1,0 +1,27 @@
+import test from 'node:test';
+import assert from 'node:assert';
+import http from 'node:http';
+Object.assign(process.env,{NODE_ENV:'test',OCULAR_DB:':memory:',OCULAR_SECRET:'s'.repeat(32),OCULAR_ADMIN_PASSWORD:'p'.repeat(12),OCULAR_MONTHLY_TOKENS:'10'});
+const {server}=await import('../apps/server/src/index.mjs');
+const listen=s=>new Promise(r=>s.listen(0,()=>r(`http://127.0.0.1:${s.address().port}`)));
+test('gateway with mock provider',async()=>{
+  const mock=http.createServer((q,r)=>{assert.equal(q.headers.authorization,'Bearer upstream-secret');r.writeHead(200,{'content-type':'text/event-stream'});r.end('data: {"usage":{"prompt_tokens":7,"completion_tokens":5}}\n\ndata: [DONE]\n\n')});
+  const up=await listen(mock),url=await listen(server),auth=t=>({authorization:'Bearer '+t});
+  const post=(p,t,b)=>fetch(url+p,{method:'POST',headers:auth(t),body:JSON.stringify(b)});
+  const admin='p'.repeat(12);
+  assert.equal((await post('/admin/keys','wrong',{})).status,401);
+  assert.equal((await post('/admin/providers',admin,{name:'m',type:'custom',base:up,apiKey:'upstream-secret'})).status,200);
+  const {key}=await(await post('/admin/keys',admin,{name:'t'})).json();
+  const req={model:'m/x',stream:true,messages:[]};
+  assert.equal((await post('/v1/chat/completions','bad',req)).status,401);
+  const ok=await post('/v1/chat/completions',key,req);
+  assert.match(await ok.text(),/DONE/);
+  const view=await(await fetch(url+'/admin/overview',{headers:auth(admin)})).text();
+  assert.ok(!view.includes('upstream-secret'));
+  assert.equal(JSON.parse(view).month.input,7);
+  assert.equal((await post('/v1/chat/completions',key,req)).status,429);
+  await post('/admin/keys/1',admin,{}); 
+  await fetch(url+'/admin/keys/1',{method:'DELETE',headers:auth(admin)});
+  assert.equal((await post('/v1/chat/completions',key,req)).status,401);
+  server.close();mock.close();
+});

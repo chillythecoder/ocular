@@ -1,0 +1,12 @@
+import openai from './openai.mjs';
+import anthropic from './anthropic.mjs';
+import gemini from './gemini.mjs';
+import openrouter from './openrouter.mjs';
+import groq from './groq.mjs';
+import together from './together.mjs';
+import mistral from './mistral.mjs';
+import deepseek from './deepseek.mjs';
+import cerebras from './cerebras.mjs';
+import fireworks from './fireworks.mjs';
+import custom from './custom.mjs';
+export const adapters = { openai, anthropic, gemini, openrouter, groq, together, mistral, deepseek, cerebras, fireworks, custom };

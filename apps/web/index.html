@@ -1,0 +1,29 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OCULAR</title>
+<style>:root{color-scheme:dark}body{background:#121315;color:#eee;font:15px system-ui;max-width:860px;margin:auto;padding:20px}
+h2{font-size:17px;border-top:1px solid #333;padding-top:20px}input,select,textarea,button{background:#1c1e21;color:#eee;border:1px solid #3a3d42;border-radius:4px;padding:8px;margin:3px;font:inherit}
+textarea{width:95%}button{cursor:pointer}pre{background:#1c1e21;padding:12px;overflow:auto;white-space:pre-wrap}meter{width:100%}</style>
+<h1>OCULAR</h1><input id="pw" type="password" placeholder="Admin password"><button onclick="load()">Sign in</button>
+<p id="stats"></p><meter id="bar" max="100" value="0"></meter>
+<h2>Provider accounts</h2><input id="pn" placeholder="account-name"><select id="pt"></select><input id="pk" type="password" placeholder="Provider API key"><input id="pb" placeholder="Base URL (custom only)"><button onclick="act('providers',{name:pn.value,type:pt.value,apiKey:pk.value,base:pb.value})">Save account</button><div id="providers"></div>
+<h2>OCULAR keys</h2><input id="kn" placeholder="Key name"><button onclick="act('keys',{name:kn.value})">Create key</button><div id="keys"></div>
+<h2>MCP servers</h2><input id="mn" placeholder="name"><input id="mu" placeholder="https://server/mcp"><input id="mt" type="password" placeholder="Token (optional)"><button onclick="act('mcp',{name:mn.value,url:mu.value,token:mt.value})">Save server</button><div id="mcp"></div>
+<h2>Playground</h2><input id="key" type="password" placeholder="OCULAR key"><input id="model" placeholder="account-name/model-id" list="ml"><datalist id="ml"></datalist><button onclick="models()">Load models</button><textarea id="msg" rows="3" placeholder="Message"></textarea><button onclick="chat()">Send</button><button onclick="stop.abort()">Stop</button>
+<pre id="out"></pre><h2>Recent requests</h2><pre id="logs"></pre>
+<script>
+let stop=new AbortController();
+for(const t of 'openai anthropic gemini openrouter groq together mistral deepseek cerebras fireworks custom'.split(' '))pt.add(new Option(t));
+async function api(path,opt={}){const r=await fetch('/admin/'+path,{...opt,headers:{authorization:'Bearer '+pw.value}});const j=await r.json();if(!r.ok){alert(j.error.message);throw 0}return j}
+async function act(path,data,method='POST'){const j=await api(path,{method,body:data&&JSON.stringify(data)});if(j.key)out.textContent='Copy now, shown once:\n'+j.key;pk.value=mt.value='';load()}
+function list(el,items,label,buttons){el.replaceChildren(...items.map(i=>{const d=document.createElement('div');d.append(label(i));for(const[t,f]of buttons){const b=document.createElement('button');b.textContent=t;b.onclick=()=>f(i);d.append(b)}return d}))}
+async function load(){const d=await api('overview'),m=d.month,used=m.input+m.output,a=d.allowance;
+stats.textContent=`Used ${used.toLocaleString()} of ${a?a.toLocaleString():'unlimited'} tokens this month (${a?(used/a*100).toFixed(4):0}%), ${a?Math.max(0,a-used).toLocaleString():'unlimited'} left. Requests: ${m.claude} Claude, ${m.openai} OpenAI, ${m.other} other.`+[100,90,75,50].filter(x=>a&&used/a*100>=x).slice(0,1).map(x=>` Warning: ${x}% reached.`).join('');
+bar.value=a?used/a*100:0;
+list(providers,d.providers,p=>`${p.name} (${p.type}) key ${p.hint} `,[['Delete',p=>act('providers/'+p.name,null,'DELETE')]]);
+list(keys,d.keys,k=>`${k.name}${k.revoked?' (revoked)':''} `,[['Revoke',k=>act('keys/'+k.id,null,'DELETE')]]);
+list(mcp,d.mcp,s=>`${s.name} ${s.url} `,[['List tools',async s=>out.textContent=JSON.stringify(await api(`mcp/${s.name}/tools`,{method:'POST'}),null,2)],
+['Call tool',async s=>{const name=prompt('Tool name');if(name)out.textContent=JSON.stringify(await api(`mcp/${s.name}/call`,{method:'POST',body:JSON.stringify({name,arguments:JSON.parse(prompt('Arguments as JSON','{}'))})}),null,2)}],['Delete',s=>act('mcp/'+s.name,null,'DELETE')]]);
+logs.textContent=d.logs.map(l=>`${l.at} ${l.status} ${l.provider}/${l.model} ${l.ms}ms in:${l.input} out:${l.output}`).join('\n')||'No requests yet.'}
+async function models(){const j=await(await fetch('/v1/models',{headers:{authorization:'Bearer '+key.value}})).json();if(j.error)return out.textContent=j.error.message;ml.replaceChildren(...j.data.map(m=>new Option(m.id)));out.textContent=`${j.data.length} models. `+j.errors.map(e=>e.provider+': '+e.error).join(', ')}
+async function chat(){stop=new AbortController();out.textContent='';const r=await fetch('/v1/chat/completions',{method:'POST',signal:stop.signal,headers:{authorization:'Bearer '+key.value},body:JSON.stringify({model:model.value,stream:true,messages:[{role:'user',content:msg.value}]})});
+if(!r.ok)return out.textContent=await r.text();let buf='';for await(const c of r.body.pipeThrough(new TextDecoderStream())){const lines=(buf+c).split('\n');buf=lines.pop();for(const l of lines){if(!l.startsWith('data: {'))continue;out.textContent+=JSON.parse(l.slice(6)).choices?.[0]?.delta?.content||''}}}
+</script>

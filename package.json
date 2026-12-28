@@ -1,0 +1,1 @@
+{"name":"ocular","version":"0.1.0","type":"module","engines":{"node":">=22.13"},"scripts":{"start":"node --env-file-if-exists=.env apps/server/src/index.mjs","test":"node --test tests/gateway.test.mjs"}}
